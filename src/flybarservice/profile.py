@@ -1,0 +1,14 @@
+flybar_TITLE = '剧场舞台吊杆检修排窗'
+flybar_ROLE = '剧院机械主管'
+flybar_DOCUMENT = '吊杆点检单'
+flybar_OUTCOME = '检修占用时长'
+flybar_UNIT = '分钟'
+flybar_ACTION = '划定无排练检修窗'
+flybar_HOLD = '封存缺少空载确认的设备'
+flybar_BASE_CAPACITY = 175
+flybar_CAPACITY_LABEL = '后台安全窗分钟'
+flybar_AREA_NAMES = ('台口吊杆', '中台吊杆', '后台吊杆')
+flybar_BRIEF = '根据排练隔离时段形成检修单，空载确认缺失时停留在待复核。'
+flybar_FIELDS = (('cycles', '日内启停次数', '2', '43'), ('travel', '当日累计行程', '2', '55'), ('imbalance', '力矩偏差', '1', '22'), ('rehearsal_gap', '排练间隙', '3', '42'))
+flybar_ALGORITHM = 'elastic'
+flybar_CLASSIFICATION = False
