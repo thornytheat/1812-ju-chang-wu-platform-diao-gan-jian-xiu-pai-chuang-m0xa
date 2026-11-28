@@ -51,12 +51,22 @@ function table(headers, values) {
   for(const row of values){ const line=node('tr');row.forEach(value=>line.append(node('td',String(value))));body.append(line); }
   result.append(body);return result;
 }
+const bandGateLabels = {ADOPT_AREA:'启用分区区间',SAMPLE_MISMATCH:'样本不一致',HOLDOUT_SUPPORT_LOW:'留出完工单不足',
+  CALIBRATION_SUPPORT_LOW:'分区校准支持不足',COVERAGE_DROPPED:'完工覆盖率下降',OPEN_MISSES_RISEN:'未完工漏报增多'};
+const bandSourceLabels = {AREA:'分区区间',GLOBAL:'全场区间'};
 function renderModel() {
   const {evidence}=active;
-  const {validation,calibration,shift}=evidence;
+  const {validation,calibration,shift,area_band_policy:policy}=evidence;
+  const policyRows = policy ? policy.areas.map(item=>[
+    item.area,bandSourceLabels[item.adopted],bandGateLabels[item.gate]||item.gate,
+    `${item.global.covered}/${item.global.completed}`,
+    item.area ? `${item.area.covered}/${item.area.completed}` : '—',
+    `${item.global.open_misses}/${item.global.open_elapsed}`]) : [];
   $('model-contents').replaceChildren(
     node('p',`${evidence.model.estimator} · 训练 ${evidence.model.training_count} 笔 · 校准 ${calibration.samples} 笔 · 留出 ${validation.count} 笔`),
     node('p',`历史基线 ${formatted(validation.baseline)} · 区间覆盖 ${validation.covered} / ${validation.count} · 分布外 ${shift.outside}`),
+    node('h4','各分区时长区间（同一批留出样本复核）'),
+    table(['分区','采用区间','判定门','全场覆盖','分区覆盖','未完工漏报'],policyRows),
     table(['分区','留出','误差'],validation.strata.map(item=>[item.area,item.n,formatted(item.loss)])),
     table(['漂移特征','PSI','待办'],shift.features.slice(0,4).map(item=>[item.feature,formatted(item.psi),item.live_count])));
 }
@@ -85,7 +95,9 @@ async function inspect(reference){
   const reasons=entry.resolution.map(code=>reasonLabels[code]||code).join(' · ');
   record.replaceChildren(title,node('p',`${statusLabels[entry.state]} · ${reasons}`));
   const evidence=node('dl',undefined,'evidence-grid');
-  for(const [term,measure] of [[catalog.outcome,forecast(entry.prediction)],['适用区间',entry.band.map(forecast).join('–')],
+  const bandSource=active.evidence.area_band_policy?.areas.find(item=>item.area===entry.area);
+  const bandLabel=`适用区间（${bandSource?bandSourceLabels[bandSource.adopted]:'全场区间'}）`;
+  for(const [term,measure] of [[catalog.outcome,forecast(entry.prediction)],[bandLabel,entry.band.map(forecast).join('–')],
     ['请求 / 预留',`${entry.request} / ${entry.units}`],['处置窗口',`${entry.deadline} 分钟`]]){
     const group=node('div');group.append(node('dt',term),node('dd',measure));evidence.append(group);
   }

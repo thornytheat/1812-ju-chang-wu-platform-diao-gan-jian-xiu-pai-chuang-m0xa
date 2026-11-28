@@ -23,6 +23,9 @@ def flybar_classify_interval(records, low, high, gap):
         flybar_resolved = flybar_item.resolved
         if flybar_item.happened >= high - gap:
             flybar_exclusions.append((flybar_item.reference, 'EMBARGO'))
+        elif flybar_item.censored:
+            # 右截尾单据只登记已耗时，标签无需成熟；进入窗口用于区间上界漏报核对。
+            flybar_available.append(flybar_item)
         elif flybar_resolved is None or flybar_resolved >= high:
             flybar_exclusions.append((flybar_item.reference, 'LABEL_NOT_MATURE'))
         else:

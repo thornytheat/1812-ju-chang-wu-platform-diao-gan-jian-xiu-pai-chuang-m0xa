@@ -31,3 +31,6 @@ target/
 *.o
 *.obj
 .DS_Store
+
+# 本地解释器依赖（不入仓库）
+.pylibs/

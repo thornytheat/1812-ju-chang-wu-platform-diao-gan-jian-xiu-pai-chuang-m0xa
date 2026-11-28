@@ -78,3 +78,22 @@ def test_overlapping_identity_removed_even_when_event_is_revised(session):
     after=flybar_drop_overlaps(window,{flybar_record.reference})
     assert after.count()==0
     assert after.excluded==((flybar_record.reference,'ALREADY_SEEN'),)
+
+
+def test_censored_elapsed_only_ticket_books_without_mature_label(session):
+    # 未完工单只登记已耗时：标签不成熟不再是排除理由，截尾单进入窗口供漏报核对。
+    anchor=session.replay.audit.booked[0]
+    elapsed=replace(anchor,reference='FLY-99101',revision=1,resolved=None,outcome=12.5,censored=True)
+    replayed=flybar_for_decision(session.source.rows+(elapsed,),session.clock)
+    assert elapsed.reference in replayed.audit.row_keys()
+    booked=next(row for row in replayed.audit.booked if row.reference==elapsed.reference)
+    assert booked.censored and booked.outcome==12.5 and booked.resolved is None
+
+
+def test_censored_ticket_still_respects_embargo(session):
+    anchor=session.replay.audit.booked[0]
+    embargoed=replace(anchor,reference='FLY-99102',revision=1,happened=session.clock.scored-timedelta(hours=1),
+                      resolved=None,outcome=3.0,censored=True)
+    replayed=flybar_for_decision(session.source.rows+(embargoed,),session.clock)
+    assert ('FLY-99102','EMBARGO') in replayed.audit.excluded
+    assert 'FLY-99102' not in replayed.audit.row_keys()

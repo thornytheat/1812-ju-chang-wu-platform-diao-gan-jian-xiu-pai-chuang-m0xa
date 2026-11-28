@@ -2,13 +2,14 @@ from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 import json
-from .profile import flybar_CLASSIFICATION, flybar_BASE_CAPACITY
+from .profile import flybar_CLASSIFICATION, flybar_BASE_CAPACITY, flybar_AREA_NAMES
 from .rigging_sheet.service import flybar_reconcile_delivery
 from .flybar_history.contracts import flybar_Clock
 from .flybar_history.service import flybar_for_decision, flybar_revision_chain, flybar_embargo_audit, flybar_clock_diagnostics, flybar_cutoff_comparison
 from .winch_signals.service import flybar_learn_geometry, flybar_signal_row, flybar_support_check, flybar_perturbation_paths, flybar_feature_quality, flybar_summarize_feature_flags
 from .inspection_fit.service import flybar_fit, flybar_paired, flybar_local_sensitivity, flybar_measurement_uncertainty, flybar_grouped_fit_effects, flybar_attribution_breakdown, flybar_scored_revisions, flybar_low_high_accounts
 from .curtain_replay.service import flybar_calibrate, flybar_evaluate, flybar_benchmark, flybar_audit_residuals, flybar_reliability_points, flybar_choose_operating_threshold
+from .curtain_replay.area_bands import flybar_area_band_policy
 from .rigging_shift.service import flybar_watch, flybar_conditional_population, flybar_isolate_mix, flybar_paired_historical_reasons, flybar_observable_shift_alerts
 from .rehearsal_gate.service import flybar_build_plan, flybar_judge, flybar_affected, flybar_reserve_sensitivity, flybar_availability_impact
 from .rigging_protocol.service import flybar_fingerprint
@@ -39,18 +40,25 @@ class Session:
         self.calibration = flybar_calibrate(flybar_paired(self.model,cal_rows),flybar_CLASSIFICATION)
         baseline = flybar_benchmark([row.target for row in flybar_training if not row.censored],flybar_CLASSIFICATION)
         self.validation = flybar_evaluate(flybar_paired(self.model,audit_rows),self.calibration,baseline,flybar_CLASSIFICATION)
+        # 用同一批留出样本复核全场区间与各分区区间，决定每个分区获准启用的时长区间。
+        self.area_policy = flybar_area_band_policy(
+            flybar_paired(self.model,audit_rows), flybar_paired(self.model,cal_rows),
+            self.calibration, flybar_CLASSIFICATION, flybar_AREA_NAMES)
         self.shift = flybar_watch(flybar_training,tuple(self.live_signals.values()),self.geometry)
-        self.candidates = tuple(flybar_judge(ticket,self.live_signals[ticket.reference],self.calibration,
+        self.candidates = tuple(flybar_judge(ticket,self.live_signals[ticket.reference],
+                                      self.area_policy.mapping_for(ticket.area),
                                       flybar_support_check(self.live_signals[ticket.reference],self.geometry,
                                                     {row.area for row in flybar_training}),self.model)
                                 for ticket in self.replay.live)
         self.data_key = flybar_fingerprint({'payload':self.source.digest,'window':raw_clock,
-                                     'estimator':self.model.describe(),'policy':'flybarservice-1'})
+                                     'estimator':self.model.describe(),
+                                     'area_bands':self.area_policy.public(),'policy':'flybarservice-2'})
 
     def evidence(self):
         return {'source': {'delivered':self.source.delivery_count,'accepted':len(self.source.rows),
                             'rejected':len(self.source.rejected),'digest':self.source.digest},
                 'replay':flybar_embargo_audit(self.replay),'validation':self.validation.public(),
+                'area_band_policy':self.area_policy.public(),
                 'model':self.model.describe(),'calibration':self.calibration.public(),
                 'geometry':self.geometry.inspect(),'shift':self.shift.public(),'as_of':self.clock.scored.isoformat()}
 
@@ -71,7 +79,8 @@ class Session:
                 'conditional_drift':flybar_conditional_population(self.shift,self.training,incoming),
                 'composition':flybar_isolate_mix(self.training,incoming),
                 'capacity_sensitivity':flybar_reserve_sensitivity(self.candidates,flybar_BASE_CAPACITY,()),
-                'area_impact':flybar_availability_impact(self.candidates,flybar_BASE_CAPACITY)}
+                'area_impact':flybar_availability_impact(self.candidates,flybar_BASE_CAPACITY),
+                'area_band_policy':self.area_policy.public()}
 
     def preview(self, capacity=flybar_BASE_CAPACITY, unavailable=()):
         scenario = {'capacity':capacity,'unavailable':sorted(set(unavailable))}
